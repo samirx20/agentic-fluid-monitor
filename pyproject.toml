@@ -1,0 +1,19 @@
+[project]
+name = "agentic-fluid-monitor"
+version = "0.1.0"
+description = "Agentic Fluid Dynamics Monitor — LLM-powered anomaly detection for 2D fluid simulations"
+requires-python = ">=3.10"
+dependencies = [
+    "h5py>=3.9",
+    "pydantic>=2.0",
+    "openai>=1.0",
+    "matplotlib>=3.7",
+    "numpy>=1.24",
+]
+
+[project.scripts]
+run-monitor = "agent_loop:main"
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.backends._legacy:_Backend"
