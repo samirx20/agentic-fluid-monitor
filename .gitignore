@@ -3,6 +3,5 @@ __pycache__/
 *.pyc
 node_modules/
 dashboard/dist/
-data/*.hdf5
-results.json
-dashboard/public/results.json
+data/rayleigh_benard_test.hdf5
+.env

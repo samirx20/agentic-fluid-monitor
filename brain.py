@@ -1,7 +1,10 @@
 import os
 import json
+from dotenv import load_dotenv
 from pydantic import BaseModel, Field
 from typing import Literal
+
+load_dotenv()
 
 
 class AgentAction(BaseModel):
@@ -102,14 +105,23 @@ def _rule_based_decision(memory_window: list) -> AgentAction:
 
 def query_llm_with_tools(memory_window: list) -> AgentAction:
     """Query LLM with structured tool calling, or fall back to rule-based logic."""
-    api_key = os.environ.get("OPENAI_API_KEY")
+    api_key = os.environ.get("OPENAI_API_KEY", "lm-studio")
+    base_url = os.environ.get("OPENAI_BASE_URL", None)
 
-    if not api_key:
+    if not base_url and api_key == "lm-studio":
+        base_url = "http://localhost:1234/v1"
+
+    if not api_key and not base_url:
         return _rule_based_decision(memory_window)
 
     try:
         from openai import OpenAI
-        client = OpenAI(api_key=api_key)
+        client = OpenAI(
+            api_key=api_key,
+            base_url=base_url,
+            timeout=30.0,
+            max_retries=0,
+        )
 
         context_str = json.dumps(
             [
@@ -124,8 +136,9 @@ def query_llm_with_tools(memory_window: list) -> AgentAction:
             indent=2,
         )
 
+        model = os.environ.get("LLM_MODEL", "qwen")
         response = client.chat.completions.create(
-            model="gpt-4o-mini",
+            model=model,
             messages=[
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user", "content": f"Current system state history:\n{context_str}"},
@@ -140,12 +153,22 @@ def query_llm_with_tools(memory_window: list) -> AgentAction:
                     },
                 }
             ],
-            tool_choice={"type": "function", "function": {"name": "take_action"}},
+            tool_choice="required",
         )
 
-        tool_call = response.choices[0].message.tool_calls[0]
-        args = json.loads(tool_call.function.arguments)
-        return AgentAction(**args)
+        msg = response.choices[0].message
+
+        if msg.tool_calls:
+            args = json.loads(msg.tool_calls[0].function.arguments)
+        elif msg.content:
+            match = __import__("re").search(r"\{[^{}]*\}", msg.content)
+            args = json.loads(match.group()) if match else None
+        else:
+            args = None
+
+        if args:
+            return AgentAction(**args)
+        return _rule_based_decision(memory_window)
 
     except Exception as e:
         print(f"LLM query failed ({e}), falling back to rule-based logic")
